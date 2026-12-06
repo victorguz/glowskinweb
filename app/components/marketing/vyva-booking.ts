@@ -43,18 +43,41 @@ const SERVICE_BY_CONTEXT: Record<string, string> = {
 };
 
 /**
- * URL del iframe: modo embebido, servicio elegido según la página y de dónde llegó la visita
- * (UTMs, clic de Google o Meta, referente y página de llegada) para que Vyva lo guarde en la cita.
+ * Aspecto que se le pide a la reserva: blanca con botones y acentos negros, como el modal, y
+ * las letras de esta web, para que no parezca otra página. Ver vyvaweb/src/reserva/lib/booking-theme.ts
  */
-export function buildVyvaBookingUrl(context?: string): string {
+const BOOKING_THEME: Record<string, string> = {
+  fondo: 'ffffff',
+  texto: '29292e',
+  acento: '000000',
+  fuente: 'Montserrat,sans-serif',
+  titulos: 'Playfair Display,serif',
+};
+
+/**
+ * URL del iframe: modo embebido, precargado (se abre después, con `bookingOpenMessage`), con el
+ * aspecto del modal y de dónde llegó la visita (UTMs, clic de Google o Meta, referente y página
+ * de llegada) para que Vyva lo guarde en la cita.
+ */
+export function buildVyvaBookingUrl(): string {
   const url = new URL(VYVA_BOOKING_URL);
   url.searchParams.set('embed', '1');
-  const serviceId = context ? SERVICE_BY_CONTEXT[context] : undefined;
-  if (serviceId) url.searchParams.set('s', serviceId);
+  url.searchParams.set('precarga', '1');
+  for (const [key, value] of Object.entries(BOOKING_THEME)) url.searchParams.set(key, value);
   for (const [key, value] of Object.entries(getVisitAttribution())) {
     if (value) url.searchParams.set(key, value);
   }
   return url.toString();
+}
+
+/** Mensaje para la reserva cuando la clienta abre el modal: deja elegido el servicio de la página. */
+export function bookingOpenMessage(context?: string) {
+  const serviceId = context ? SERVICE_BY_CONTEXT[context] : undefined;
+  return {
+    source: 'vyva-booking-host',
+    type: 'open',
+    services: serviceId ? [serviceId] : [],
+  };
 }
 
 export type VyvaBookedService = { id: string; name: string; price: number };

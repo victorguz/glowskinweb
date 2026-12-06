@@ -31,6 +31,7 @@ import {
 import { getOrCreateExternalId, setIdentity } from "../../utilities/secureStorage";
 import { getWhatsappMessage, pickBookingWhatsappContext } from "./whatsapp-messages";
 import {
+  bookingOpenMessage,
   buildVyvaBookingUrl,
   readVyvaBookingMessage,
   type VyvaBookingMessage,
@@ -294,17 +295,55 @@ function LeadModalFrame({
 const BOOKING_LOAD_TIMEOUT_MS = 12000;
 
 /**
- * Reserva en vivo: la página de reservas de Vyva dentro de la web, en un iframe. La
- * clienta elige servicio, día y hora y queda agendada sin salir de aquí. Vyva avisa con
- * `postMessage` cuando la cita se crea y en ese momento se miden las conversiones.
- * Quien prefiera conversar tiene WhatsApp al pie.
+ * `true` cuando la página ya cargó y el navegador quedó libre: el momento de precargar la
+ * reserva sin competir con lo que la clienta está viendo. Con «ahorro de datos» activado no
+ * se precarga: se carga al abrirla.
+ */
+function useAfterLoad(): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (connection?.saveData) return;
+
+    let timer: number | undefined;
+    let idle: number | undefined;
+    const start = () => {
+      // Safari no tiene requestIdleCallback.
+      if (typeof window.requestIdleCallback === "function") {
+        idle = window.requestIdleCallback(() => setReady(true), { timeout: 2000 });
+      } else {
+        timer = window.setTimeout(() => setReady(true), 300);
+      }
+    };
+    if (document.readyState === "complete") start();
+    else window.addEventListener("load", start, { once: true });
+    return () => {
+      window.removeEventListener("load", start);
+      window.clearTimeout(timer);
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+    };
+  }, []);
+  return ready;
+}
+
+/**
+ * Reserva en vivo: la página de reservas de Vyva en un modal de la web, en un iframe
+ * blanco con acentos negros, como el modal. La clienta elige servicio, día y hora y queda agendada sin salir de aquí.
+ * Vyva avisa con `postMessage` cuando la cita se crea y en ese momento se miden las
+ * conversiones. Quien prefiera conversar tiene WhatsApp al pie.
+ *
+ * Se monta escondido al terminar de cargar la web (Vyva tarda unos segundos) y se queda
+ * montado al cerrarlo: así abre al instante y no se pierde lo ya elegido. Se esconde con
+ * `visibility`, no con `display: none`, para que el iframe cargue y mida bien.
  */
 function BookingEmbedOverlay({
+  open,
   pathname,
   whatsappContext,
   onContact,
   onClose,
 }: {
+  open: boolean;
   pathname: string;
   whatsappContext?: string;
   onContact: (options: OpenContactOptions) => void;
@@ -312,10 +351,14 @@ function BookingEmbedOverlay({
 }) {
   const [loaded, setLoaded] = useState(false);
   const [slow, setSlow] = useState(false);
-  const [src] = useState(() => buildVyvaBookingUrl(whatsappContext));
+  const [src] = useState(buildVyvaBookingUrl);
+  /** Origen desde el que la reserva avisó que está lista: ahí se le responde. */
+  const [readyOrigin, setReadyOrigin] = useState<string | null>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
   const trackedRef = useRef(new Set<string>());
 
   useEffect(() => {
+    if (!open) return;
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -325,28 +368,35 @@ function BookingEmbedOverlay({
       document.body.style.overflow = "";
       window.removeEventListener("keydown", onKey);
     };
-  }, [onClose]);
+  }, [open, onClose]);
 
   useEffect(() => {
-    if (loaded) return;
+    if (!open || loaded) return;
     const t = window.setTimeout(() => setSlow(true), BOOKING_LOAD_TIMEOUT_MS);
     return () => window.clearTimeout(t);
-  }, [loaded]);
+  }, [open, loaded]);
+
+  // Le avisa a la reserva que la abrieron, con el servicio de la página.
+  useEffect(() => {
+    if (!open || !readyOrigin) return;
+    frameRef.current?.contentWindow?.postMessage(bookingOpenMessage(whatsappContext), readyOrigin);
+  }, [open, readyOrigin, whatsappContext]);
 
   useEffect(() => {
-    pushDataLayer("booking_open", { context: whatsappContext ?? "general", page_path: pathname });
-
     const onMessage = (event: MessageEvent) => {
       const msg = readVyvaBookingMessage(event);
       if (!msg) return;
 
       if (msg.type === "ready") {
+        setReadyOrigin(event.origin);
         setLoaded(true);
         setSlow(false);
         return;
       }
 
       if (msg.type === "step") {
+        // Escondida, retoma sola la reserva que quedó a medias: eso no es un paso de la clienta.
+        if (!open) return;
         pushDataLayer("booking_step", { step: msg.step, page_path: pathname });
         return;
       }
@@ -360,10 +410,15 @@ function BookingEmbedOverlay({
 
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [pathname, whatsappContext]);
+  }, [open, pathname]);
 
   return (
-    <div className="lead-modal fixed inset-0 z-[200] flex items-stretch justify-center font-sans md:items-center md:p-4">
+    <div
+      className={`lead-modal fixed inset-0 z-[200] flex items-center justify-center p-3 font-sans transition-opacity duration-200 md:p-4 ${
+        open ? "opacity-100" : "pointer-events-none invisible opacity-0"
+      }`}
+      inert={!open}
+    >
       {modalFontStyles()}
 
       <div
@@ -373,75 +428,81 @@ function BookingEmbedOverlay({
       />
 
       <div
-        className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-gradient-to-b from-[#faf8f5] to-[#f7f0eb] md:h-[90vh] md:max-w-2xl md:rounded-3xl md:border-2 md:border-[#d4b499] md:shadow-[0_0_50px_rgba(74,50,33,0.12)]"
+        className="relative flex h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-[0_0_50px_rgba(0,0,0,0.18)] md:h-[90vh]"
         role="dialog"
         aria-modal="true"
         aria-label="Reserva tu cita en Glow Skin"
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-[#4a3221]/10 px-5 py-4 md:px-8">
-          <div className="min-w-0 pr-4">
-            <h2 className="font-serif text-xl font-bold tracking-tight text-[#4a3221] md:text-2xl">
-              RESERVA TU{" "}
-              <span className="bg-gradient-to-r from-[#a5846e] to-[#d4b499] bg-clip-text font-script text-xl font-normal lowercase text-transparent md:text-2xl">
-                cita glow skin
-              </span>
-            </h2>
-            <p className="mt-0.5 text-xs text-[#7d5a44] md:text-sm">
-              Elige tu servicio, el día y la hora. Queda agendada al instante.
-            </p>
-          </div>
+        <div className="flex shrink-0 items-center justify-between border-b border-black/10 px-4 py-2 md:px-8 md:py-3">
+          <h2 className="min-w-0 pr-4 font-serif text-xl font-bold tracking-tight text-black md:text-2xl">
+            RESERVA TU{" "}
+            <span className="font-script text-xl font-normal lowercase md:text-2xl">
+              cita glow skin
+            </span>
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            className="shrink-0 rounded-full p-2 text-[#5c3a21] transition-colors hover:bg-[#4a3221]/10"
+            className="shrink-0 rounded-full p-2 text-black transition-colors hover:bg-black/5"
             aria-label="Cerrar reserva"
           >
             <X className="h-6 w-6" />
           </button>
         </div>
 
-        <div className="relative min-h-0 flex-1 bg-white">
+        <div className="relative min-h-0 flex-1">
           <iframe
+            ref={frameRef}
             src={src}
             title="Reserva tu cita en Glow Skin"
             className="h-full w-full border-0"
             onLoad={() => window.setTimeout(() => setLoaded(true), 4000)}
           />
           {!loaded ? (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#faf8f5] p-6 text-center">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-white p-6 text-center">
               {slow ? (
                 <>
-                  <AlertCircle className="h-10 w-10 text-[#a5846e]" aria-hidden />
-                  <p className="max-w-sm text-sm text-[#4a3221]">
+                  <AlertCircle className="h-10 w-10 text-black" aria-hidden />
+                  <p className="max-w-sm text-sm text-[#29292e]">
                     La agenda está tardando en cargar. Si prefieres, agenda con nosotros por WhatsApp.
                   </p>
                   <button
                     type="button"
                     onClick={() => onContact({ whatsappContext, origin: "reserva-lenta" })}
-                    className="rounded-full bg-[#4a3221] px-8 py-4 text-[10px] font-black uppercase tracking-[0.25em] text-[#f7f0eb] hover:bg-[#5c3a21]"
+                    className="rounded-full bg-black px-8 py-4 text-[10px] font-black uppercase tracking-[0.25em] text-white hover:bg-black/80"
                   >
                     Agendar por WhatsApp
                   </button>
                 </>
               ) : (
                 <>
-                  <Loader2 className="h-10 w-10 animate-spin text-[#d4b499]" aria-hidden />
-                  <p className="text-sm text-[#7d5a44]">Cargando la agenda…</p>
+                  <Loader2 className="h-10 w-10 animate-spin text-black" aria-hidden />
+                  <p className="text-sm text-[#65656a]">Cargando la agenda…</p>
                 </>
               )}
             </div>
           ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center justify-center gap-2 border-t border-[#4a3221]/10 px-5 py-3 text-xs text-[#7d5a44] md:text-sm">
-          <span>¿Tienes dudas antes de agendar?</span>
-          <button
-            type="button"
-            onClick={() => onContact({ whatsappContext, origin: "reserva-pie" })}
-            className="font-bold text-[#4a3221] underline underline-offset-2 hover:text-[#5c3a21]"
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-black/10 px-4 py-2.5 text-[11px] text-[#65656a] md:px-8 md:text-sm">
+          <p>
+            ¿Dudas?{" "}
+            <button
+              type="button"
+              onClick={() => onContact({ whatsappContext, origin: "reserva-pie" })}
+              className="font-bold text-black underline underline-offset-2 hover:text-black/70"
+            >
+              Escríbenos por WhatsApp
+            </button>
+          </p>
+          <a
+            href="https://vyvapos.com"
+            target="_blank"
+            rel="noopener"
+            className="shrink-0 hover:text-black"
           >
-            Escríbenos por WhatsApp
-          </button>
+            Powered by <span className="font-bold text-black">Vyva</span>
+          </a>
         </div>
       </div>
     </div>
@@ -786,18 +847,25 @@ export function LeadFormsProvider({ children }: { children: React.ReactNode }) {
     string | undefined
   >();
 
-  const openBooking = useCallback((arg?: OpenBookingArg) => {
-    if (Array.isArray(arg)) {
-      setBookingWhatsappContext(pickBookingWhatsappContext(undefined, arg));
-    } else if (arg !== undefined && arg !== null && !Array.isArray(arg)) {
-      setBookingWhatsappContext(
-        pickBookingWhatsappContext(arg.whatsappContext, arg.suggestedTreatments),
-      );
-    } else {
-      setBookingWhatsappContext(undefined);
-    }
-    setBookingOpen(true);
-  }, []);
+  const preloadBooking = useAfterLoad();
+  // Una vez abierta se queda montada, aunque no se haya precargado.
+  const [bookingOpened, setBookingOpened] = useState(false);
+
+  const openBooking = useCallback(
+    (arg?: OpenBookingArg) => {
+      let context: string | undefined;
+      if (Array.isArray(arg)) {
+        context = pickBookingWhatsappContext(undefined, arg);
+      } else if (arg !== undefined && arg !== null) {
+        context = pickBookingWhatsappContext(arg.whatsappContext, arg.suggestedTreatments);
+      }
+      pushDataLayer("booking_open", { context: context ?? "general", page_path: pathname });
+      setBookingWhatsappContext(context);
+      setBookingOpened(true);
+      setBookingOpen(true);
+    },
+    [pathname],
+  );
 
   const openContact = useCallback((options?: OpenContactOptions) => {
     pushDataLayer("contact_open", {
@@ -820,8 +888,9 @@ export function LeadFormsProvider({ children }: { children: React.ReactNode }) {
   return (
     <LeadFormsContext.Provider value={{ openBooking, openContact }}>
       {children}
-      {bookingOpen ? (
+      {preloadBooking || bookingOpened ? (
         <BookingEmbedOverlay
+          open={bookingOpen}
           pathname={pathname}
           whatsappContext={bookingWhatsappContext}
           onContact={openContact}
