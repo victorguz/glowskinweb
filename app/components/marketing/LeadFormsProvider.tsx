@@ -18,7 +18,7 @@ import {
   Loader2,
   AlertCircle,
 } from "lucide-react";
-import { PHONE_WA_DIGITS } from "@/app/components/site-config";
+import { PHONE_TEL, PHONE_WA_DIGITS } from "@/app/components/site-config";
 import {
   buildWaMeUrl,
   fbqTrackDeduped,
@@ -29,14 +29,13 @@ import {
   splitFullName,
 } from "./tracking";
 import { getOrCreateExternalId, setIdentity } from "../../utilities/secureStorage";
-import { pickBookingWhatsappContext } from "./whatsapp-messages";
+import { getWhatsappMessage, pickBookingWhatsappContext } from "./whatsapp-messages";
 import {
   buildVyvaBookingUrl,
   readVyvaBookingMessage,
   type VyvaBookingMessage,
 } from "./vyva-booking";
-import { openWhatsappTracked } from "./whatsapp-direct";
-import { pushDataLayer } from "./google-ads";
+import { pushDataLayer, trackGoogleAdsWhatsapp } from "./google-ads";
 import { getVisitAttribution, toVyvaAttribution } from "./visit-attribution";
 
 export type OpenBookingOptions = {
@@ -46,9 +45,22 @@ export type OpenBookingOptions = {
 
 export type OpenBookingArg = string[] | OpenBookingOptions | undefined;
 
+export type OpenContactOptions = {
+  /** Tratamiento del que venía: cambia el mensaje con el que se abre WhatsApp. */
+  whatsappContext?: string;
+  /** Qué botón lo abrió (solo para medir). */
+  origin?: string;
+  /** Cómo sigue al enviar sus datos. Sin indicar, por WhatsApp. */
+  via?: "whatsapp" | "llamada";
+};
+
 type Ctx = {
   openBooking: (arg?: OpenBookingArg) => void;
-  openContact: () => void;
+  /**
+   * Formulario de contacto. Todo botón de WhatsApp o de llamar pasa por aquí: sin los datos
+   * de la persona no hay cómo atribuirle después la cita o la venta al anuncio.
+   */
+  openContact: (options?: OpenContactOptions) => void;
 };
 
 const LeadFormsContext = createContext<Ctx | null>(null);
@@ -60,12 +72,21 @@ export function useLeadForms() {
   return c;
 }
 
-function buildContactWaMessage(p: Record<string, unknown>) {
+/**
+ * El mensaje con el que se abre WhatsApp. Vyva lee el bloque «Contacto Glow Skin» para
+ * reconocer a quien escribe sin mostrar su número (@usuario): no cambiar esas etiquetas.
+ */
+function buildContactWaMessage(
+  context: string | undefined,
+  p: { nombre: string; email: string; cel: string },
+) {
   return [
+    getWhatsappMessage(context).trim(),
+    "",
     "*Contacto Glow Skin*",
     `Nombre: ${p.nombre}`,
-    `Email: ${p.tu_mejor_email}`,
-    `Cel: ${p.celular_con_whatsapp}`,
+    `Email: ${p.email}`,
+    `Cel: ${p.cel}`,
   ].join("\n");
 }
 
@@ -281,10 +302,12 @@ const BOOKING_LOAD_TIMEOUT_MS = 12000;
 function BookingEmbedOverlay({
   pathname,
   whatsappContext,
+  onContact,
   onClose,
 }: {
   pathname: string;
   whatsappContext?: string;
+  onContact: (options: OpenContactOptions) => void;
   onClose: () => void;
 }) {
   const [loaded, setLoaded] = useState(false);
@@ -394,7 +417,7 @@ function BookingEmbedOverlay({
                   </p>
                   <button
                     type="button"
-                    onClick={() => openWhatsappTracked(whatsappContext, "reserva-lenta")}
+                    onClick={() => onContact({ whatsappContext, origin: "reserva-lenta" })}
                     className="rounded-full bg-[#4a3221] px-8 py-4 text-[10px] font-black uppercase tracking-[0.25em] text-[#f7f0eb] hover:bg-[#5c3a21]"
                   >
                     Agendar por WhatsApp
@@ -414,7 +437,7 @@ function BookingEmbedOverlay({
           <span>¿Tienes dudas antes de agendar?</span>
           <button
             type="button"
-            onClick={() => openWhatsappTracked(whatsappContext, "reserva-pie")}
+            onClick={() => onContact({ whatsappContext, origin: "reserva-pie" })}
             className="font-bold text-[#4a3221] underline underline-offset-2 hover:text-[#5c3a21]"
           >
             Escríbenos por WhatsApp
@@ -490,8 +513,11 @@ function trackBooking(msg: Extract<VyvaBookingMessage, { type: "booked" }>, path
 
 function ContactLeadOverlay({
   pathname,
+  whatsappContext,
+  origin = "contacto",
+  via = "whatsapp",
   onClose,
-}: {
+}: OpenContactOptions & {
   pathname: string;
   onClose: () => void;
 }) {
@@ -533,18 +559,17 @@ function ContactLeadOverlay({
       return;
     }
 
-    const data: Record<string, unknown> = {
-      nombre: nombre.trim(),
-      tu_mejor_email: email.trim(),
-      celular_con_whatsapp: cel.trim(),
-      formType: "contacto",
-      page_path: pathname,
-    };
-
     const { firstName, lastName } = splitFullName(nombre.trim());
     const eventId = newEventId();
     const { fbp, fbc } = readFbCookies();
-    const waUrl = buildWaMeUrl(PHONE_WA_DIGITS, buildContactWaMessage(data));
+    const waUrl = buildWaMeUrl(
+      PHONE_WA_DIGITS,
+      buildContactWaMessage(whatsappContext, {
+        nombre: nombre.trim(),
+        email: email.trim(),
+        cel: cel.trim(),
+      }),
+    );
 
     setError(null);
     setBusy(true);
@@ -567,13 +592,15 @@ function ContactLeadOverlay({
     // 2. Los dos envíos que no se pueden perder salen ANTES de abrir WhatsApp
     //    y con keepalive: el evento a Meta y el contacto a Vyva. Ambos se
     //    encolan de forma síncrona, sin esperar nada.
-    // Vyva guarda el contacto con el origen de la visita (todavía no es
-    // cliente: lo será cuando agende o pague, y entonces se le atribuye) y,
-    // si vino de un anuncio de Google, sube «Contacto web» con el mismo id.
+    // Vyva guarda sus datos con el origen de la visita (todavía no es cliente:
+    // lo será cuando agende o pague). Cuando escriba por WhatsApp o se cree su
+    // ficha, Vyva la reconoce por ellos y le pasa ese origen. Si vino de un
+    // anuncio de Google, sube además «Contacto web» con el mismo id.
     const metaIds = Object.fromEntries(
       Object.entries({ fbp, fbc, externalId: externalIdRef.current }).filter(([, v]) => !!v),
     ) as Record<string, string>;
     void sendWebLead({
+      name: nombre.trim(),
       phone: cel.trim(),
       email: email.trim(),
       eventId,
@@ -581,7 +608,7 @@ function ContactLeadOverlay({
       pagePath: pathname,
       attribution: { ...toVyvaAttribution(getVisitAttribution()), ...metaIds },
     });
-    sendLeadCapi({
+    const leadEvent = {
       eventName: "Lead",
       eventTime: Math.floor(Date.now() / 1000),
       eventId,
@@ -604,11 +631,36 @@ function ContactLeadOverlay({
         content_category: "contact",
         page_type: pathname,
       },
-    });
+    };
+    sendLeadCapi(leadEvent);
+
+    if (via === "whatsapp") {
+      // El «Contact» que mandaban los botones de WhatsApp, ahora con los datos de la persona.
+      const contactEventId = newEventId();
+      const contactData = {
+        content_name: "WhatsApp",
+        content_category: "whatsapp",
+        page_type: whatsappContext ?? "general",
+      };
+      try {
+        fbqTrackDeduped("Contact", contactData, contactEventId);
+      } catch {
+        /* noop */
+      }
+      sendLeadCapi({
+        ...leadEvent,
+        eventName: "Contact",
+        eventId: contactEventId,
+        customData: contactData,
+      });
+      trackGoogleAdsWhatsapp();
+    }
+    pushDataLayer("contact_lead", { context: whatsappContext ?? "general", origin, via });
 
     // 3. WhatsApp se abre de forma síncrona, dentro del gesto del usuario: si
     //    ocurriera después de un await, el navegador lo bloquearía como popup.
-    window.open(waUrl, "_blank", "noopener,noreferrer");
+    if (via === "llamada") window.location.href = `tel:${PHONE_TEL}`;
+    else window.open(waUrl, "_blank", "noopener,noreferrer");
     setBusy(false);
     onClose();
 
@@ -630,11 +682,15 @@ function ContactLeadOverlay({
           </span>
         </h2>
       }
-      subtitle="Déjanos tus datos y continuamos por WhatsApp."
+      subtitle={
+        via === "llamada"
+          ? "Déjanos tus datos y te comunicamos por teléfono."
+          : "Déjanos tus datos y continuamos por WhatsApp."
+      }
       onClose={onClose}
       busy={busy}
       canSubmit={canSubmit}
-      submitLabel="Enviar contacto"
+      submitLabel={via === "llamada" ? "Llamar ahora" : "Continuar a WhatsApp"}
       loadingMessage="Enviando tu mensaje…"
       onFormSubmit={onFormSubmit}
     >
@@ -710,8 +766,9 @@ function ContactLeadOverlay({
               Respuesta en horario de atención
             </p>
             <p className="text-sm leading-relaxed text-[#7d5a44]">
-              Te dirigimos a WhatsApp con un mensaje listo para que solo envíes
-              y nuestro equipo te responda.
+              {via === "llamada"
+                ? "Al enviar tus datos se abre la llamada con nuestro equipo."
+                : "Te dirigimos a WhatsApp con un mensaje listo para que solo envíes y nuestro equipo te responda."}
             </p>
           </div>
         </div>
@@ -722,7 +779,9 @@ function ContactLeadOverlay({
 
 export function LeadFormsProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || "/";
-  const [mode, setMode] = useState<"booking" | "contact" | null>(null);
+  const [bookingOpen, setBookingOpen] = useState(false);
+  // Va aparte de la reserva para poder abrirse encima sin perder lo ya elegido.
+  const [contact, setContact] = useState<OpenContactOptions | null>(null);
   const [bookingWhatsappContext, setBookingWhatsappContext] = useState<
     string | undefined
   >();
@@ -737,30 +796,40 @@ export function LeadFormsProvider({ children }: { children: React.ReactNode }) {
     } else {
       setBookingWhatsappContext(undefined);
     }
-    setMode("booking");
+    setBookingOpen(true);
   }, []);
 
-  const openContact = useCallback(() => {
-    setMode("contact");
+  const openContact = useCallback((options?: OpenContactOptions) => {
+    pushDataLayer("contact_open", {
+      context: options?.whatsappContext ?? "general",
+      origin: options?.origin ?? "contacto",
+    });
+    setContact(options ?? {});
   }, []);
 
-  const close = useCallback(() => {
-    setMode(null);
+  const closeContact = useCallback(() => setContact(null), []);
+
+  const contactOpen = contact !== null;
+  const closeBooking = useCallback(() => {
+    // Con el formulario encima, Escape cierra solo el formulario.
+    if (contactOpen) return;
+    setBookingOpen(false);
     setBookingWhatsappContext(undefined);
-  }, []);
+  }, [contactOpen]);
 
   return (
     <LeadFormsContext.Provider value={{ openBooking, openContact }}>
       {children}
-      {mode === "booking" ? (
+      {bookingOpen ? (
         <BookingEmbedOverlay
           pathname={pathname}
           whatsappContext={bookingWhatsappContext}
-          onClose={close}
+          onContact={openContact}
+          onClose={closeBooking}
         />
       ) : null}
-      {mode === "contact" ? (
-        <ContactLeadOverlay pathname={pathname} onClose={close} />
+      {contact ? (
+        <ContactLeadOverlay {...contact} pathname={pathname} onClose={closeContact} />
       ) : null}
     </LeadFormsContext.Provider>
   );

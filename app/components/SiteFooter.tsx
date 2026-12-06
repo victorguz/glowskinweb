@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { MapPin, Clock } from "lucide-react";
 import Image from "next/image";
 import { getServiceHref } from "@/lib/routing/service-routes";
+import { useLeadForms } from "@/app/components/marketing/LeadFormsProvider";
 import {
   SITE_FOOTER_LOGO_URL,
   INSTAGRAM_URL,
@@ -15,6 +16,7 @@ import {
 
 export function SiteFooter() {
   const pathname = usePathname();
+  const { openContact } = useLeadForms();
   // ... otros hooks si los hay
   if (landingPages.includes(pathname)) return <></>;
   return (
@@ -55,12 +57,7 @@ export function SiteFooter() {
             <button
               type="button"
               aria-label="WhatsApp"
-              onClick={() => {
-                if (typeof window !== "undefined") {
-                  if (window.__LEAD_FORMS__?.openContact)
-                    window.__LEAD_FORMS__.openContact();
-                }
-              }}
+              onClick={() => openContact({ origin: "pie-whatsapp" })}
               className="w-10 h-10 rounded-full bg-[#fbf6f3] flex items-center justify-center text-[#5c3a21] hover:bg-[#5c3a21] hover:text-white transition-all"
             >
               <Image
@@ -71,8 +68,9 @@ export function SiteFooter() {
                 priority={false}
               />
             </button>
-            <a
-              href="tel:+573008883486"
+            <button
+              type="button"
+              onClick={() => openContact({ origin: "pie-llamar", via: "llamada" })}
               aria-label="Llamar"
               className="w-10 h-10 rounded-full bg-[#fbf6f3] flex items-center justify-center text-[#5c3a21] hover:bg-[#5c3a21] hover:text-white transition-all"
             >
@@ -83,7 +81,7 @@ export function SiteFooter() {
                 height={22}
                 priority={false}
               />
-            </a>
+            </button>
           </div>
         </div>
         <div>

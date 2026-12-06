@@ -3,10 +3,11 @@ import { NextRequest, NextResponse } from "next/server";
 /**
  * Contacto web: quien dejó sus datos en el formulario de contacto.
  *
- * Va a Vyva con la API key del negocio (NEXT_FORMS_API_KEY), que nunca sale al navegador:
- * vyva-chat-api `POST whatsapp/conversions/web-lead`. Vyva no lo crea como cliente (no lo es
- * hasta que agenda o paga): lo guarda en su tabla de conversiones, por el teléfono cifrado y con
- * el origen de la visita, para atribuirle la cita o la venta cuando la haga. Si vino de un
+ * Va a Vyva por el slug del negocio, sin API key: vyva-chat-api
+ * `POST whatsapp/public/web-lead/:slug`. Vyva no lo crea como cliente (no lo es
+ * hasta que agenda o paga): guarda en su tabla de conversiones el nombre, el teléfono, el correo y
+ * el origen de la visita, y la reconoce cuando escribe por WhatsApp o se crea su ficha, para
+ * atribuirle la cita o la venta. Si vino de un
  * anuncio de Google, sube además «Contacto web» a Google Ads con el mismo id que el «Lead» de Meta.
  */
 
@@ -40,9 +41,11 @@ function readLead(body: unknown): Record<string, unknown> | null {
     const v = text(a[field], 500);
     if (v) attribution[field] = v;
   }
+  const name = text(b.name, 120);
   const email = text(b.email, 100);
   const out: Record<string, unknown> = {
     phone,
+    ...(name ? { name } : {}),
     // Vyva valida el correo: uno mal escrito haría perder todo el contacto.
     ...(email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? { email } : {}),
     ...(text(b.eventId, 100) ? { eventId: text(b.eventId, 100) } : {}),
@@ -65,18 +68,13 @@ export async function POST(request: NextRequest) {
   if (!lead) {
     return NextResponse.json({ success: false, error: "sin_telefono" }, { status: 400 });
   }
-  const apiKey = process.env.NEXT_FORMS_API_KEY?.trim();
-  if (!apiKey) {
-    console.error("[Contacto web] Falta NEXT_FORMS_API_KEY: el contacto no llega a Vyva");
-    return NextResponse.json({ success: false, error: "sin_api_key" }, { status: 200 });
-  }
-
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 15000);
   try {
-    const res = await fetch(`${vyvaApiBase()}/whatsapp/conversions/web-lead`, {
+    const slug = process.env.NEXT_FORMS_BUSINESS_SLUG?.trim() || "glowskinbq";
+    const res = await fetch(`${vyvaApiBase()}/whatsapp/public/web-lead/${encodeURIComponent(slug)}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-api-key": apiKey },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(lead),
       signal: controller.signal,
     });

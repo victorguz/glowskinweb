@@ -1,16 +1,18 @@
 'use client';
 
-import { openWhatsappTracked } from '@/app/components/marketing/whatsapp-direct';
+import { useLeadForms } from '@/app/components/marketing/LeadFormsProvider';
 
 /**
- * Botón flotante de WhatsApp: abre WhatsApp directo (antes pasaba por el formulario).
+ * Botón flotante de WhatsApp: pide los datos en el formulario de contacto, que registra la
+ * conversión, y de ahí sigue a WhatsApp.
  * Agendar sin conversar queda en «Reservar ahora», que abre la reserva en vivo.
  */
 export function SiteWhatsappButton() {
+  const { openContact } = useLeadForms();
   return (
     <button
       type="button"
-      onClick={() => openWhatsappTracked(undefined, 'boton-flotante')}
+      onClick={() => openContact({ origin: 'boton-flotante' })}
       className="whatsapp-fab fixed bottom-6 right-6 z-[100] flex shrink-0 items-center justify-center rounded-full bg-[#25D366] text-base leading-none text-white transition-colors hover:bg-[#20bd5a]"
       aria-label="Hablar por WhatsApp"
     >

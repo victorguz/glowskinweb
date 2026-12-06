@@ -12,10 +12,6 @@ frontend:
         - npm ci
     build:
       commands:
-        # Amplify no pasa las variables de entorno al servidor de Next (solo se ven al compilar).
-        # La ruta /api/leads necesita la API key de Vyva: se deja en .env.production, que Next
-        # lee en el servidor. Nada de esto es NEXT_PUBLIC_, así que no llega al navegador.
-        - env | grep -E '^NEXT_(FORMS|VYVA)_' >> .env.production || true
         - npm run build
   artifacts:
     baseDirectory: .next

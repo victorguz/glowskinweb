@@ -1,7 +1,6 @@
 "use client";
 
 import { useLeadForms } from "@/app/components/marketing/LeadFormsProvider";
-import { openWhatsappTracked } from "@/app/components/marketing/whatsapp-direct";
 
 type BookingCtaButtonsProps = {
   className?: string;
@@ -38,14 +37,14 @@ export function BookingCtaButtons({
   suggestedTreatments,
   whatsappContext,
 }: BookingCtaButtonsProps) {
-  const { openBooking } = useLeadForms();
+  const { openBooking, openContact } = useLeadForms();
 
   const handleReserveNowClick = () => {
     openBooking({ suggestedTreatments, whatsappContext });
   };
 
   const handleWhatsappClick = () => {
-    openWhatsappTracked(whatsappContext, "boton-reservar-whatsapp");
+    openContact({ whatsappContext, origin: "boton-reservar-whatsapp" });
   };
 
   return (
