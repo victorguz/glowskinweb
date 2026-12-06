@@ -36,7 +36,7 @@ import {
   type VyvaBookingMessage,
 } from "./vyva-booking";
 import { openWhatsappTracked } from "./whatsapp-direct";
-import { pushDataLayer, trackGoogleAdsBooking } from "./google-ads";
+import { pushDataLayer } from "./google-ads";
 
 export type OpenBookingOptions = {
   suggestedTreatments?: string[];
@@ -472,7 +472,7 @@ function trackBooking(msg: Extract<VyvaBookingMessage, { type: "booked" }>, path
       }
     });
 
-  trackGoogleAdsBooking({ value, currency, transactionId: msg.appointmentId });
+  // La cita va a Google Ads desde Vyva (servidor), no desde aquí: ver google-ads.ts.
   pushDataLayer("booking_completed", {
     value,
     currency,
