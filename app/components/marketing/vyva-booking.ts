@@ -15,6 +15,18 @@ export const VYVA_BOOKING_URL = (
 export const VYVA_BOOKING_ORIGIN = new URL(VYVA_BOOKING_URL).origin;
 
 /**
+ * Orígenes de los que se aceptan los avisos de la reserva. `app.vyvapos.com/a/:slug`
+ * redirige a la reserva de `vyvapos.com`, así que los avisos llegan desde allá; si solo
+ * se aceptara el de la URL, la cita creada no se mediría (ni en Meta ni en Google).
+ */
+export const VYVA_BOOKING_ORIGINS = new Set([
+  VYVA_BOOKING_ORIGIN,
+  'https://vyvapos.com',
+  'https://www.vyvapos.com',
+  'https://app.vyvapos.com',
+]);
+
+/**
  * Servicio de Vyva que queda elegido según la página desde la que se abre la reserva.
  * Si el servicio no está publicado en la reserva en línea, Vyva lo ignora y la clienta
  * elige desde la lista completa.
@@ -63,7 +75,7 @@ export type VyvaBookingMessage =
 
 /** Acepta solo mensajes de la reserva de Vyva (origen y forma correctos). */
 export function readVyvaBookingMessage(event: MessageEvent): VyvaBookingMessage | null {
-  if (event.origin !== VYVA_BOOKING_ORIGIN) return null;
+  if (!VYVA_BOOKING_ORIGINS.has(event.origin)) return null;
   const data = event.data as Partial<VyvaBookingMessage> | null;
   if (!data || typeof data !== 'object' || data.source !== 'vyva-booking') return null;
   if (data.type !== 'ready' && data.type !== 'step' && data.type !== 'booked') return null;
