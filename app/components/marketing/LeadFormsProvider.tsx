@@ -427,7 +427,9 @@ function BookingEmbedOverlay({
 /**
  * Mide la cita creada: «Lead» en Meta (el mismo evento que antes salía del formulario,
  * para que las campañas que optimizan por él sigan funcionando, ahora con el valor de la
- * cita) más «Schedule», y «Cita agendada» en Google Ads.
+ * cita) más «Schedule». «Schedule» lleva el mismo id que le pone Vyva al mandarlo desde el
+ * servidor (`vyva-schedule-<cita>`), así Meta junta los dos y no cuenta la cita dos veces.
+ * La cita en Google Ads la sube Vyva.
  */
 function trackBooking(msg: Extract<VyvaBookingMessage, { type: "booked" }>, pathname: string) {
   const value = Number(msg.total) || 0;
@@ -445,7 +447,10 @@ function trackBooking(msg: Extract<VyvaBookingMessage, { type: "booked" }>, path
     .catch(() => undefined)
     .then((externalId) => {
       for (const eventName of ["Lead", "Schedule"] as const) {
-        const eventId = newEventId();
+        const eventId =
+          eventName === "Schedule" && msg.appointmentId
+            ? `vyva-schedule-${msg.appointmentId}`
+            : newEventId();
         const customData = {
           content_name: "Reserva Glow Skin",
           content_category: "booking",
