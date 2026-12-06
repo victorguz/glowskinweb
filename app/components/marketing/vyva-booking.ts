@@ -1,0 +1,71 @@
+import { BOOKING_LINK } from '@/app/components/site-config';
+import { getVisitAttribution } from './visit-attribution';
+
+/**
+ * Reserva de Vyva embebida en la web (iframe de `app.vyvapos.com/a/glowskinbq?embed=1`).
+ *
+ * Vyva avisa con `postMessage` de cada paso y de la cita creada; aquí se escuchan esos
+ * mensajes para medir la conversión con el Pixel de Meta y la etiqueta de Google.
+ * Contrato del lado de Vyva: vyva-frontend/.../book-appointment/booking-embed.ts
+ */
+export const VYVA_BOOKING_URL = (
+  process.env.NEXT_PUBLIC_VYVA_BOOKING_URL?.trim() || BOOKING_LINK
+).replace(/\/$/, '');
+
+export const VYVA_BOOKING_ORIGIN = new URL(VYVA_BOOKING_URL).origin;
+
+/**
+ * Servicio de Vyva que queda elegido según la página desde la que se abre la reserva.
+ * Si el servicio no está publicado en la reserva en línea, Vyva lo ignora y la clienta
+ * elige desde la lista completa.
+ */
+const SERVICE_BY_CONTEXT: Record<string, string> = {
+  'limpieza-facial': 'fd5feb2b-de9d-4f91-8f42-40f3e63c9bbd', // Limpieza Facial Glow Skin
+  'limpieza-anti-acne': '7b2fb297-15ad-4aae-84e5-42c82c34cc7a', // Limpieza Facial Anti-Acne
+  'anti-acne': '7b2fb297-15ad-4aae-84e5-42c82c34cc7a',
+  'limpieza-anti-acne-seborreguladora': '6af93343-fbb4-47a0-b947-be94023e2c38',
+  'antiox-peel-pro': 'e9d25272-521d-443b-8c8d-babe6933c6fa', // AntioxPeelPro
+  microneedling: 'e848eb8e-2e7f-4fbe-b997-bb9bbf202335', // Microneedling 1 sesión
+  'porcelanizacion-facial': '30e45591-3560-4436-92b7-f5b4a5d136c7',
+};
+
+/**
+ * URL del iframe: modo embebido, servicio elegido según la página y de dónde llegó la visita
+ * (UTMs, clic de Google o Meta, referente y página de llegada) para que Vyva lo guarde en la cita.
+ */
+export function buildVyvaBookingUrl(context?: string): string {
+  const url = new URL(VYVA_BOOKING_URL);
+  url.searchParams.set('embed', '1');
+  const serviceId = context ? SERVICE_BY_CONTEXT[context] : undefined;
+  if (serviceId) url.searchParams.set('s', serviceId);
+  for (const [key, value] of Object.entries(getVisitAttribution())) {
+    if (value) url.searchParams.set(key, value);
+  }
+  return url.toString();
+}
+
+export type VyvaBookedService = { id: string; name: string; price: number };
+
+export type VyvaBookingMessage =
+  | { source: 'vyva-booking'; type: 'ready'; slug: string }
+  | { source: 'vyva-booking'; type: 'step'; slug: string; step: number }
+  | {
+      source: 'vyva-booking';
+      type: 'booked';
+      slug: string;
+      appointmentId?: string;
+      startDate: string;
+      endDate: string;
+      services: VyvaBookedService[];
+      total: number;
+      currency: string;
+    };
+
+/** Acepta solo mensajes de la reserva de Vyva (origen y forma correctos). */
+export function readVyvaBookingMessage(event: MessageEvent): VyvaBookingMessage | null {
+  if (event.origin !== VYVA_BOOKING_ORIGIN) return null;
+  const data = event.data as Partial<VyvaBookingMessage> | null;
+  if (!data || typeof data !== 'object' || data.source !== 'vyva-booking') return null;
+  if (data.type !== 'ready' && data.type !== 'step' && data.type !== 'booked') return null;
+  return data as VyvaBookingMessage;
+}

@@ -29,10 +29,14 @@ import {
   splitFullName,
 } from "./tracking";
 import { getOrCreateExternalId, setIdentity } from "../../utilities/secureStorage";
+import { pickBookingWhatsappContext } from "./whatsapp-messages";
 import {
-  buildBookingWhatsappText,
-  pickBookingWhatsappContext,
-} from "./whatsapp-messages";
+  buildVyvaBookingUrl,
+  readVyvaBookingMessage,
+  type VyvaBookingMessage,
+} from "./vyva-booking";
+import { openWhatsappTracked } from "./whatsapp-direct";
+import { pushDataLayer, trackGoogleAdsBooking } from "./google-ads";
 
 export type OpenBookingOptions = {
   suggestedTreatments?: string[];
@@ -264,7 +268,16 @@ function LeadModalFrame({
   );
 }
 
-function BookingLeadOverlay({
+/** Si la reserva de Vyva no avisa que cargó en este tiempo, se ofrece WhatsApp. */
+const BOOKING_LOAD_TIMEOUT_MS = 12000;
+
+/**
+ * Reserva en vivo: la página de reservas de Vyva dentro de la web, en un iframe. La
+ * clienta elige servicio, día y hora y queda agendada sin salir de aquí. Vyva avisa con
+ * `postMessage` cuando la cita se crea y en ese momento se miden las conversiones.
+ * Quien prefiera conversar tiene WhatsApp al pie.
+ */
+function BookingEmbedOverlay({
   pathname,
   whatsappContext,
   onClose,
@@ -273,221 +286,200 @@ function BookingLeadOverlay({
   whatsappContext?: string;
   onClose: () => void;
 }) {
-  const [nombre, setNombre] = useState("");
-  const [email, setEmail] = useState("");
-  const [cel, setCel] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const [src] = useState(() => buildVyvaBookingUrl(whatsappContext));
+  const trackedRef = useRef(new Set<string>());
 
-  // Se resuelve al abrir el modal para que, al enviar, ya esté disponible sin
-  // await: así los envíos a Meta y a Vyva se encolan antes de abrir WhatsApp.
-  const externalIdRef = useRef<string | undefined>(undefined);
   useEffect(() => {
-    let alive = true;
-    void getOrCreateExternalId()
-      .then((id) => {
-        if (alive) externalIdRef.current = id;
-      })
-      .catch(() => undefined);
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
     return () => {
-      alive = false;
+      document.body.style.overflow = "";
+      window.removeEventListener("keydown", onKey);
     };
-  }, []);
+  }, [onClose]);
 
-  const phoneDigits = cel.replace(/\D/g, "");
-  const canSubmit =
-    nombre.trim().length >= 2 &&
-    email.includes("@") &&
-    email.length >= 5 &&
-    phoneDigits.length >= 10;
+  useEffect(() => {
+    if (loaded) return;
+    const t = window.setTimeout(() => setSlow(true), BOOKING_LOAD_TIMEOUT_MS);
+    return () => window.clearTimeout(t);
+  }, [loaded]);
 
-  async function onFormSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (busy) return;
+  useEffect(() => {
+    pushDataLayer("booking_open", { context: whatsappContext ?? "general", page_path: pathname });
 
-    const validationError = validateLeadFields({ nombre, email, phoneDigits });
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
+    const onMessage = (event: MessageEvent) => {
+      const msg = readVyvaBookingMessage(event);
+      if (!msg) return;
 
-    const data: Record<string, unknown> = {
-      nombre: nombre.trim(),
-      tu_mejor_email: email.trim(),
-      celular_con_whatsapp: cel.trim(),
-      formType: "reserva",
-      page_path: pathname,
+      if (msg.type === "ready") {
+        setLoaded(true);
+        setSlow(false);
+        return;
+      }
+
+      if (msg.type === "step") {
+        pushDataLayer("booking_step", { step: msg.step, page_path: pathname });
+        return;
+      }
+
+      // msg.type === "booked": una sola vez por cita.
+      const key = msg.appointmentId || `${msg.startDate}|${msg.total}`;
+      if (trackedRef.current.has(key)) return;
+      trackedRef.current.add(key);
+      trackBooking(msg, pathname);
     };
 
-    const { firstName, lastName } = splitFullName(nombre.trim());
-    const eventId = newEventId();
-    const { fbp, fbc } = readFbCookies();
-    const waText = buildBookingWhatsappText(whatsappContext, {
-      nombre: nombre.trim(),
-      email: email.trim(),
-      cel: cel.trim(),
-    });
-    const waUrl = buildWaMeUrl(PHONE_WA_DIGITS, waText);
-
-    setError(null);
-    setBusy(true);
-
-    // 1. Evento del navegador, con el mismo eventID que viajará a CAPI.
-    //    Sin él Meta cuenta la conversión dos veces.
-    try {
-      fbqTrackDeduped(
-        "Lead",
-        {
-          content_name: "Reserva Glow Skin",
-          content_category: "booking",
-        },
-        eventId,
-      );
-    } catch {
-      /* noop */
-    }
-
-    // 2. Los dos envíos que no se pueden perder salen ANTES de abrir WhatsApp
-    //    y con keepalive: el registro en Vyva Forms y el evento a Meta. Ambos
-    //    se encolan de forma síncrona, sin esperar nada.
-    void sendFormsLead(data);
-    sendLeadCapi({
-      eventName: "Lead",
-      eventTime: Math.floor(Date.now() / 1000),
-      eventId,
-      eventSourceUrl:
-        typeof window !== "undefined" ? window.location.href : "",
-      actionSource: "website",
-      userData: {
-        email: email.trim(),
-        phone: cel.trim(),
-        firstName,
-        lastName,
-        externalId: externalIdRef.current,
-        client_user_agent:
-          typeof navigator !== "undefined" ? navigator.userAgent : undefined,
-        fbp,
-        fbc,
-      },
-      customData: {
-        content_name: "Reserva",
-        content_category: "booking",
-        page_type: pathname,
-      },
-    });
-
-    // 3. WhatsApp se abre de forma síncrona, dentro del gesto del usuario: si
-    //    ocurriera después de un await, el navegador lo bloquearía como popup.
-    window.open(waUrl, "_blank", "noopener,noreferrer");
-    setBusy(false);
-    onClose();
-
-    // 4. Recordar la identidad es una mejora, no un requisito: va al final.
-    void setIdentity({ email: email.trim(), phone: cel.trim() }).catch(
-      () => undefined,
-    );
-  }
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [pathname, whatsappContext]);
 
   return (
-    <LeadModalFrame
-      formId="glowskin-lead-booking"
-      maxWidthClass="max-w-3xl"
-      title={
-        <h2 className="font-serif text-2xl font-bold tracking-tight text-[#4a3221] md:text-3xl md:leading-tight">
-          RESERVA TU{" "}
-          <span className="bg-gradient-to-r from-[#a5846e] to-[#d4b499] bg-clip-text font-script text-2xl font-normal lowercase text-transparent md:text-3xl">
-            cita glow skin
-          </span>
-        </h2>
-      }
-      subtitle="Cupos sujetos a disponibilidad. Te abriremos WhatsApp con tu solicitud."
-      onClose={onClose}
-      busy={busy}
-      canSubmit={canSubmit}
-      submitLabel="Enviar reserva"
-      loadingMessage="Enviando tu reserva…"
-      onFormSubmit={onFormSubmit}
-    >
-      <div>
-        <label htmlFor="lead-booking-nombre" className={labelCls}>
-          Nombre completo *
-        </label>
-        <input
-          id="lead-booking-nombre"
-          type="text"
-          required
-          value={nombre}
-          onChange={(e) => {
-            setNombre(e.target.value);
-            setError(null);
-          }}
-          disabled={busy}
-          className={inputCls}
-          placeholder="Tu nombre"
-        />
-      </div>
+    <div className="lead-modal fixed inset-0 z-[200] flex items-stretch justify-center font-sans md:items-center md:p-4">
+      {modalFontStyles()}
 
-      <div>
-        <label htmlFor="lead-booking-email" className={labelCls}>
-          Email *
-        </label>
-        <input
-          id="lead-booking-email"
-          type="email"
-          required
-          value={email}
-          onChange={(e) => {
-            setEmail(e.target.value);
-            setError(null);
-          }}
-          disabled={busy}
-          className={inputCls}
-          placeholder="tu@email.com"
-        />
-      </div>
+      <div
+        className="absolute inset-0 bg-[#ebe3da]/82 backdrop-blur-[2px]"
+        onClick={onClose}
+        aria-hidden
+      />
 
-      <div>
-        <label htmlFor="lead-booking-cel" className={labelCls}>
-          WhatsApp *
-        </label>
-        <input
-          id="lead-booking-cel"
-          type="tel"
-          inputMode="tel"
-          required
-          value={cel}
-          onChange={(e) => {
-            setCel(e.target.value);
-            setError(null);
-          }}
-          disabled={busy}
-          className={inputCls}
-          placeholder="+57 300 123 4567"
-        />
-        <div className="mt-2">
-          <FieldErrorHint message={error} />
-        </div>
-      </div>
-
-      <div className="rounded-2xl border-2 border-[#d4b499] bg-white/90 p-6 shadow-[0_0_24px_rgba(212,180,153,0.2)]">
-        <div className="flex items-start gap-3">
-          <ShieldCheck
-            className="mt-0.5 h-6 w-6 shrink-0 text-[#a5846e]"
-            aria-hidden
-          />
-          <div>
-            <p className="mb-2 font-serif text-lg font-bold text-[#4a3221]">
-              Datos seguros · Atención personalizada
-            </p>
-            <p className="text-sm leading-relaxed text-[#7d5a44]">
-              Usamos tu información solo para coordinar tu cita y te abriremos
-              WhatsApp con un mensaje listo para enviar.
+      <div
+        className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-gradient-to-b from-[#faf8f5] to-[#f7f0eb] md:h-[90vh] md:max-w-2xl md:rounded-3xl md:border-2 md:border-[#d4b499] md:shadow-[0_0_50px_rgba(74,50,33,0.12)]"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Reserva tu cita en Glow Skin"
+      >
+        <div className="flex shrink-0 items-center justify-between border-b border-[#4a3221]/10 px-5 py-4 md:px-8">
+          <div className="min-w-0 pr-4">
+            <h2 className="font-serif text-xl font-bold tracking-tight text-[#4a3221] md:text-2xl">
+              RESERVA TU{" "}
+              <span className="bg-gradient-to-r from-[#a5846e] to-[#d4b499] bg-clip-text font-script text-xl font-normal lowercase text-transparent md:text-2xl">
+                cita glow skin
+              </span>
+            </h2>
+            <p className="mt-0.5 text-xs text-[#7d5a44] md:text-sm">
+              Elige tu servicio, el día y la hora. Queda agendada al instante.
             </p>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="shrink-0 rounded-full p-2 text-[#5c3a21] transition-colors hover:bg-[#4a3221]/10"
+            aria-label="Cerrar reserva"
+          >
+            <X className="h-6 w-6" />
+          </button>
+        </div>
+
+        <div className="relative min-h-0 flex-1 bg-white">
+          <iframe
+            src={src}
+            title="Reserva tu cita en Glow Skin"
+            className="h-full w-full border-0"
+            onLoad={() => window.setTimeout(() => setLoaded(true), 4000)}
+          />
+          {!loaded ? (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#faf8f5] p-6 text-center">
+              {slow ? (
+                <>
+                  <AlertCircle className="h-10 w-10 text-[#a5846e]" aria-hidden />
+                  <p className="max-w-sm text-sm text-[#4a3221]">
+                    La agenda está tardando en cargar. Si prefieres, agenda con nosotros por WhatsApp.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => openWhatsappTracked(whatsappContext, "reserva-lenta")}
+                    className="rounded-full bg-[#4a3221] px-8 py-4 text-[10px] font-black uppercase tracking-[0.25em] text-[#f7f0eb] hover:bg-[#5c3a21]"
+                  >
+                    Agendar por WhatsApp
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Loader2 className="h-10 w-10 animate-spin text-[#d4b499]" aria-hidden />
+                  <p className="text-sm text-[#7d5a44]">Cargando la agenda…</p>
+                </>
+              )}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex shrink-0 items-center justify-center gap-2 border-t border-[#4a3221]/10 px-5 py-3 text-xs text-[#7d5a44] md:text-sm">
+          <span>¿Tienes dudas antes de agendar?</span>
+          <button
+            type="button"
+            onClick={() => openWhatsappTracked(whatsappContext, "reserva-pie")}
+            className="font-bold text-[#4a3221] underline underline-offset-2 hover:text-[#5c3a21]"
+          >
+            Escríbenos por WhatsApp
+          </button>
         </div>
       </div>
-    </LeadModalFrame>
+    </div>
   );
+}
+
+/**
+ * Mide la cita creada: «Lead» en Meta (el mismo evento que antes salía del formulario,
+ * para que las campañas que optimizan por él sigan funcionando, ahora con el valor de la
+ * cita) más «Schedule», y «Cita agendada» en Google Ads.
+ */
+function trackBooking(msg: Extract<VyvaBookingMessage, { type: "booked" }>, pathname: string) {
+  const value = Number(msg.total) || 0;
+  const currency = msg.currency || "COP";
+  const serviceNames = msg.services.map((s) => s.name);
+  const { fbp, fbc } = readFbCookies();
+  const eventSourceUrl = typeof window !== "undefined" ? window.location.href : "";
+  const userData = {
+    client_user_agent: typeof navigator !== "undefined" ? navigator.userAgent : undefined,
+    fbp,
+    fbc,
+  };
+
+  void getOrCreateExternalId()
+    .catch(() => undefined)
+    .then((externalId) => {
+      for (const eventName of ["Lead", "Schedule"] as const) {
+        const eventId = newEventId();
+        const customData = {
+          content_name: "Reserva Glow Skin",
+          content_category: "booking",
+          contents: msg.services.map((s) => ({ id: s.id, quantity: 1, item_price: s.price })),
+          content_ids: msg.services.map((s) => s.id),
+          value,
+          currency,
+          page_type: pathname,
+        };
+        try {
+          fbqTrackDeduped(eventName, customData, eventId);
+        } catch {
+          /* noop */
+        }
+        void sendCapiEvent({
+          eventName,
+          eventTime: Math.floor(Date.now() / 1000),
+          eventId,
+          eventSourceUrl,
+          actionSource: "website",
+          userData: { ...userData, externalId },
+          customData,
+        }).catch(() => false);
+      }
+    });
+
+  trackGoogleAdsBooking({ value, currency, transactionId: msg.appointmentId });
+  pushDataLayer("booking_completed", {
+    value,
+    currency,
+    services: serviceNames,
+    appointment_id: msg.appointmentId,
+    page_path: pathname,
+  });
 }
 
 function ContactLeadOverlay({
@@ -742,7 +734,7 @@ export function LeadFormsProvider({ children }: { children: React.ReactNode }) {
     <LeadFormsContext.Provider value={{ openBooking, openContact }}>
       {children}
       {mode === "booking" ? (
-        <BookingLeadOverlay
+        <BookingEmbedOverlay
           pathname={pathname}
           whatsappContext={bookingWhatsappContext}
           onClose={close}

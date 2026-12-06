@@ -6,6 +6,8 @@ import { SiteFooter } from "@/app/components/SiteFooter";
 import { SiteWhatsappButton } from "@/app/components/SiteWhatsappButton";
 import { LeadFormsProvider } from "@/app/components/marketing/LeadFormsProvider";
 import { FacebookPixelRoot } from "@/app/components/marketing/FacebookPixelRoot";
+import { GoogleAdsTag } from "@/app/components/marketing/GoogleAdsTag";
+import { VisitAttributionCapture } from "@/app/components/marketing/VisitAttributionCapture";
 import { MicrosoftClarity } from "@/app/utilities/MicrosoftClarity";
 import landingPages from "@/app/landing-pages.config";
 import {
@@ -142,6 +144,8 @@ export default function RootLayout({
         />
         <LeadFormsProvider>
           <FacebookPixelRoot />
+          <GoogleAdsTag />
+          <VisitAttributionCapture />
           <MicrosoftClarity />
           <LayoutContent>{children}</LayoutContent>
         </LeadFormsProvider>
