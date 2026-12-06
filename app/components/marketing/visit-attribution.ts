@@ -123,3 +123,68 @@ export function getVisitAttribution(): VisitAttribution {
   if (typeof window === 'undefined') return {};
   return readStored() ?? {};
 }
+
+/** El origen con los nombres de campo de Vyva (`attribution` de citas y clientes). */
+export type VyvaAttribution = Partial<
+  Record<
+    | 'source'
+    | 'medium'
+    | 'campaign'
+    | 'campaignId'
+    | 'adGroupId'
+    | 'adId'
+    | 'term'
+    | 'content'
+    | 'matchType'
+    | 'network'
+    | 'device'
+    | 'gclid'
+    | 'gbraid'
+    | 'wbraid'
+    | 'fbclid'
+    | 'fbp'
+    | 'fbc'
+    | 'externalId'
+    | 'referrer'
+    | 'landingPage'
+    | 'site'
+    | 'capturedAt',
+    string
+  >
+>;
+
+/**
+ * Mismo mapeo que hace la reserva de Vyva con los parámetros de su URL
+ * (vyva-frontend/.../book-appointment/booking-attribution.ts), para mandar el origen al
+ * registrar el contacto del formulario. `undefined` si no hay nada guardado.
+ */
+export function toVyvaAttribution(visit: VisitAttribution): VyvaAttribution | undefined {
+  const pick = (...keys: (keyof VisitAttribution)[]) =>
+    keys.map((k) => visit[k]?.trim()).find((v) => !!v);
+  const out: VyvaAttribution = {
+    source: pick('utm_source'),
+    medium: pick('utm_medium'),
+    campaign: pick('utm_campaign'),
+    campaignId: pick('utm_id', 'campaignid', 'campaign_id'),
+    adGroupId: pick('adgroupid', 'adset_id'),
+    adId: pick('creative', 'ad_id'),
+    term: pick('utm_term', 'keyword'),
+    content: pick('utm_content'),
+    matchType: pick('matchtype'),
+    network: pick('network'),
+    device: pick('device'),
+    gclid: pick('gclid'),
+    gbraid: pick('gbraid'),
+    wbraid: pick('wbraid'),
+    fbclid: pick('fbclid'),
+    referrer: pick('ref'),
+    landingPage: pick('lp'),
+    capturedAt: pick('at'),
+  };
+  const clean = Object.fromEntries(
+    Object.entries(out).filter(([, v]) => !!v),
+  ) as VyvaAttribution;
+  if (!Object.keys(clean).length) return undefined;
+  if (typeof window !== 'undefined') clean.site = window.location.origin;
+  return clean;
+}

@@ -25,7 +25,7 @@ import {
   newEventId,
   readFbCookies,
   sendCapiEvent,
-  sendFormsLead,
+  sendWebLead,
   splitFullName,
 } from "./tracking";
 import { getOrCreateExternalId, setIdentity } from "../../utilities/secureStorage";
@@ -37,6 +37,7 @@ import {
 } from "./vyva-booking";
 import { openWhatsappTracked } from "./whatsapp-direct";
 import { pushDataLayer } from "./google-ads";
+import { getVisitAttribution, toVyvaAttribution } from "./visit-attribution";
 
 export type OpenBookingOptions = {
   suggestedTreatments?: string[];
@@ -564,9 +565,22 @@ function ContactLeadOverlay({
     }
 
     // 2. Los dos envíos que no se pueden perder salen ANTES de abrir WhatsApp
-    //    y con keepalive: el registro en Vyva Forms y el evento a Meta. Ambos
-    //    se encolan de forma síncrona, sin esperar nada.
-    void sendFormsLead(data);
+    //    y con keepalive: el evento a Meta y el contacto a Vyva. Ambos se
+    //    encolan de forma síncrona, sin esperar nada.
+    // Vyva guarda el contacto con el origen de la visita (todavía no es
+    // cliente: lo será cuando agende o pague, y entonces se le atribuye) y,
+    // si vino de un anuncio de Google, sube «Contacto web» con el mismo id.
+    const metaIds = Object.fromEntries(
+      Object.entries({ fbp, fbc, externalId: externalIdRef.current }).filter(([, v]) => !!v),
+    ) as Record<string, string>;
+    void sendWebLead({
+      phone: cel.trim(),
+      email: email.trim(),
+      eventId,
+      form: "contacto",
+      pagePath: pathname,
+      attribution: { ...toVyvaAttribution(getVisitAttribution()), ...metaIds },
+    });
     sendLeadCapi({
       eventName: "Lead",
       eventTime: Math.floor(Date.now() / 1000),

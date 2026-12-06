@@ -188,12 +188,25 @@ export async function sendCapiEvent(payload: Record<string, unknown>): Promise<b
   return postJsonReliable('/api/facebook-conversion', payload, 'Meta CAPI');
 }
 
+/** Quien dejó sus datos en el formulario de contacto y lo que traía su visita. */
+export interface WebLeadPayload {
+  phone: string;
+  email?: string;
+  /** El mismo id del «Lead» que va a Meta: Google lo recibe como orderId. */
+  eventId?: string;
+  form?: string;
+  pagePath?: string;
+  /** Origen de la visita con los nombres de Vyva, más fbp, fbc y externalId de Meta. */
+  attribution?: Record<string, string>;
+}
+
 /**
- * Envía la respuesta al formulario de Leads (API de Vyva Forms).
- * Es el dato del negocio: si se pierde, se pierde el cliente.
+ * Registra el contacto en Vyva (ver `app/api/leads/route.ts`): queda con el origen de su visita
+ * para atribuirle la cita o la venta cuando la haga, y si vino de un anuncio de Google sube
+ * «Contacto web» a Google Ads. Si se pierde, se pierde a quién atribuir esa cita.
  */
-export async function sendFormsLead(data: Record<string, unknown>): Promise<boolean> {
-  return postJsonReliable('/api/forms/leads', { data }, 'Vyva Forms Lead');
+export async function sendWebLead(payload: WebLeadPayload): Promise<boolean> {
+  return postJsonReliable('/api/leads', payload, 'Contacto web');
 }
 
 /**
