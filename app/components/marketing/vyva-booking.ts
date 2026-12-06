@@ -2,11 +2,11 @@ import { BOOKING_LINK } from '@/app/components/site-config';
 import { getVisitAttribution } from './visit-attribution';
 
 /**
- * Reserva de Vyva embebida en la web (iframe de `app.vyvapos.com/a/glowskinbq?embed=1`).
+ * Reserva de Vyva embebida en la web (iframe de `vyvapos.com/a/glowskinbq?embed=1`).
  *
  * Vyva avisa con `postMessage` de cada paso y de la cita creada; aquí se escuchan esos
  * mensajes para medir la conversión con el Pixel de Meta y la etiqueta de Google.
- * Contrato del lado de Vyva: vyva-frontend/.../book-appointment/booking-embed.ts
+ * Contrato del lado de Vyva: vyvaweb/src/reserva/lib/booking-embed.ts
  */
 export const VYVA_BOOKING_URL = (
   process.env.NEXT_PUBLIC_VYVA_BOOKING_URL?.trim() || BOOKING_LINK
@@ -15,9 +15,10 @@ export const VYVA_BOOKING_URL = (
 export const VYVA_BOOKING_ORIGIN = new URL(VYVA_BOOKING_URL).origin;
 
 /**
- * Orígenes de los que se aceptan los avisos de la reserva. `app.vyvapos.com/a/:slug`
- * redirige a la reserva de `vyvapos.com`, así que los avisos llegan desde allá; si solo
- * se aceptara el de la URL, la cita creada no se mediría (ni en Meta ni en Google).
+ * Orígenes de los que se aceptan los avisos de la reserva. La reserva vive en
+ * `vyvapos.com/a/:slug`; `app.vyvapos.com/a/:slug` (el enlace viejo) redirige allá, así que
+ * se aceptan ambos: si un aviso se descartara, la cita creada no se mediría (ni en Meta ni
+ * en Google).
  */
 export const VYVA_BOOKING_ORIGINS = new Set([
   VYVA_BOOKING_ORIGIN,

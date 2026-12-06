@@ -9,7 +9,7 @@ export const SITE_FOOTER_LOGO_URL =
 export const SITE_LOGO_EMBLEM_URL = "/files/glow-skin-emblem-gs-initials.png";
 
 export const WA_LINK = "https://wa.link/h5481r";
-export const BOOKING_LINK = "https://app.vyvapos.com/a/glowskinbq";
+export const BOOKING_LINK = "https://vyvapos.com/a/glowskinbq";
 export const INSTAGRAM_URL = "https://instagram.com/glowskinbq";
 export const PHONE_TEL = "+573008883486";
 /** Solo dígitos, para enlaces wa.me */

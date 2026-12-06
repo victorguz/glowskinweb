@@ -48,5 +48,5 @@ idProcedimiento: a5dd0703-15b3-4b57-a85b-5aa5afaf7422
 
 CTA:
 
-1. Agendar mi cita: modal de agendamiento embebido https://app.vyvapos.com/a/glowskinbq/[idProcedimiento]
+1. Agendar mi cita: modal de agendamiento embebido https://vyvapos.com/a/glowskinbq?s=[idProcedimiento]
 2. Comunicarme al whatsapp
