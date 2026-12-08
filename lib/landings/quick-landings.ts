@@ -20,11 +20,19 @@ export type QuickLandingReview = {
   time: string;
 };
 
+export type QuickLandingVideo = {
+  src: string;
+  poster: string;
+  alt: string;
+};
+
 export type QuickLandingConfig = {
   whatsappContext: string;
   faq?: QuickLandingFaqItem[];
-  /** Reseñas reales de Google (texto tal cual), para mostrar bajo las preguntas. */
+  /** Reseñas reales de Google (texto tal cual), se muestran tras el hero. */
   reviews?: QuickLandingReview[];
+  /** Video corto en bucle (sin audio) bajo el texto principal. */
+  heroVideo?: QuickLandingVideo;
   titleLine: string;
   titleAccent: string;
   body: string;
@@ -83,7 +91,12 @@ export const quickLandings = {
       },
     ],
     titleLine: "Limpieza facial en Barranquilla",
-    titleAccent: "¿extrañas ese glow?",
+    titleAccent: "recupera tu brillo",
+    heroVideo: {
+      src: landingAsset("limpieza-facial/hero/hero.mp4"),
+      poster: landingAsset("limpieza-facial/hero/hero-poster.jpg"),
+      alt: "Vapor y luz de la cabina de Glow Skin antes de una limpieza facial",
+    },
     body: "Si tu rostro luce opaco, pesado o sin vida, quizá no necesitas más maquillaje ni filtros encima. Una limpieza facial profesional retira lo que opaca tu piel y devuelve frescura visible desde la primera sesión — más ligera, más limpia y mucho más viva.",
     images: [
       {

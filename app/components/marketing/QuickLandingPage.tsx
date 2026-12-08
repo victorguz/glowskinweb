@@ -59,7 +59,7 @@ function QuickLandingFaq({ faq }: { faq: NonNullable<QuickLandingConfig["faq"]> 
 
 export function QuickLandingPage({ config }: QuickLandingPageProps) {
   return (
-    <div className="min-h-screen bg-[#f7f0eb] font-sans text-[#4a3221] overflow-x-hidden selection:bg-[#d4b499] selection:text-white leading-relaxed">
+    <div className="min-h-screen bg-[#f7f0eb] pb-24 md:pb-0 font-sans text-[#4a3221] overflow-x-hidden selection:bg-[#d4b499] selection:text-white leading-relaxed">
       {/* Sección 1: hero aspiracional */}
       <section className="pt-8 pb-20 px-6">
         <div className="flex flex-col items-center max-w-md mx-auto text-center animate-reveal">
@@ -73,6 +73,20 @@ export function QuickLandingPage({ config }: QuickLandingPageProps) {
           <p className="text-base text-[#7d5a44] font-medium leading-relaxed mb-10 max-w-sm">
             {config.body}
           </p>
+
+          {config.heroVideo ? (
+            <video
+              className="w-full max-w-sm aspect-[9/16] object-cover rounded-2xl shadow-xl border-2 border-white mb-6"
+              src={config.heroVideo.src}
+              poster={config.heroVideo.poster}
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="metadata"
+              aria-label={config.heroVideo.alt}
+            />
+          ) : null}
 
           <div
             className={
@@ -119,10 +133,6 @@ export function QuickLandingPage({ config }: QuickLandingPageProps) {
         </div>
       </section>
 
-      {config.faq && config.faq.length > 0 ? (
-        <QuickLandingFaq faq={config.faq} />
-      ) : null}
-
       {config.reviews && config.reviews.length > 0 ? (
         <section className="py-20 px-6 bg-[#f7f0eb]">
           <div className="max-w-md mx-auto">
@@ -146,6 +156,10 @@ export function QuickLandingPage({ config }: QuickLandingPageProps) {
             </div>
           </div>
         </section>
+      ) : null}
+
+      {config.faq && config.faq.length > 0 ? (
+        <QuickLandingFaq faq={config.faq} />
       ) : null}
 
       <section className="py-24 px-6 bg-white">
@@ -193,6 +207,17 @@ export function QuickLandingPage({ config }: QuickLandingPageProps) {
           </p>
         </div>
       </section>
+
+      <div className="fixed bottom-0 inset-x-0 z-40 border-t border-[#d4b499]/30 bg-[#f7f0eb]/95 px-6 py-3 backdrop-blur md:hidden">
+        <BookingCtaButtons
+          className="mx-auto flex w-full max-w-sm flex-col gap-2"
+          reserveHereClassName="w-full bg-[#4a3221] text-[#f7f0eb] py-4 rounded-full font-black text-xs uppercase tracking-[0.35em] shadow-2xl active:scale-95 transition-all text-center"
+          reserveWhatsappClassName="hidden"
+          whatsappContext={config.whatsappContext}
+          reserveHereText="reservar ya"
+          showReserveWhatsapp={false}
+        />
+      </div>
 
       <style>{`
         .font-serif { font-family: 'Playfair Display', serif; }
