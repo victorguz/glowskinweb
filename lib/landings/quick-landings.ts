@@ -14,9 +14,17 @@ export type QuickLandingFaqItem = {
   answer: string;
 };
 
+export type QuickLandingReview = {
+  name: string;
+  text: string;
+  time: string;
+};
+
 export type QuickLandingConfig = {
   whatsappContext: string;
   faq?: QuickLandingFaqItem[];
+  /** Reseñas reales de Google (texto tal cual), para mostrar bajo las preguntas. */
+  reviews?: QuickLandingReview[];
   titleLine: string;
   titleAccent: string;
   body: string;
@@ -57,8 +65,25 @@ export const quickLandings = {
           "Evita la exposición solar directa por 24 horas, usa protector solar, mantén la piel hidratada y evita productos con alcohol o ácidos fuertes por 48 horas.",
       },
     ],
-    titleLine: "¿Extrañas ese glow",
-    titleAccent: "en tu rostro?",
+    reviews: [
+      {
+        name: "Mirielys G.",
+        text: "¡Me encantó mi experiencia en Glow Skin! La limpieza facial fue increíble, mi piel quedó con una textura súper suave y se nota mucho más radiante. El trato del personal fue súper amable y profesional.",
+        time: "hace un mes",
+      },
+      {
+        name: "Celina G.",
+        text: "¡Excelente experiencia! Me realicé una limpieza facial. Sofia, fue muy cuidadosa, explicó cada paso del procedimiento y me recomendó los tratamientos adecuados para mi tipo de piel. Recomendado.",
+        time: "hace un mes",
+      },
+      {
+        name: "Andrea P.",
+        text: "La experiencia con el facial de Glow skin fue excelente, Sofi te dedica el tiempo para hacer cada paso a paso del procedimiento de la mejor manera, además, lo más importante es que se ven los resultados en tu piel. Muy recomendado.",
+        time: "hace un mes",
+      },
+    ],
+    titleLine: "Limpieza facial en Barranquilla",
+    titleAccent: "¿extrañas ese glow?",
     body: "Si tu rostro luce opaco, pesado o sin vida, quizá no necesitas más maquillaje ni filtros encima. Una limpieza facial profesional retira lo que opaca tu piel y devuelve frescura visible desde la primera sesión — más ligera, más limpia y mucho más viva.",
     images: [
       {

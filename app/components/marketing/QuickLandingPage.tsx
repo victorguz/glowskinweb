@@ -123,6 +123,31 @@ export function QuickLandingPage({ config }: QuickLandingPageProps) {
         <QuickLandingFaq faq={config.faq} />
       ) : null}
 
+      {config.reviews && config.reviews.length > 0 ? (
+        <section className="py-20 px-6 bg-[#f7f0eb]">
+          <div className="max-w-md mx-auto">
+            <p className="text-center text-[9px] font-black uppercase tracking-[0.3em] text-[#d4b499] mb-8">
+              Lo que dicen nuestras clientas
+            </p>
+            <div className="space-y-4">
+              {config.reviews.map((review) => (
+                <figure
+                  key={review.name + review.time}
+                  className="rounded-2xl border border-[#d4b499]/25 bg-white px-5 py-5"
+                >
+                  <blockquote className="text-sm leading-relaxed text-[#7d5a44]">
+                    «{review.text}»
+                  </blockquote>
+                  <figcaption className="mt-3 text-xs font-bold text-[#4a3221]">
+                    {review.name} · {review.time}
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
       <section className="py-24 px-6 bg-white">
         <div className="flex flex-col items-center max-w-sm mx-auto text-center">
           <div className="w-16 h-px bg-[#d4b499] mb-8" />
