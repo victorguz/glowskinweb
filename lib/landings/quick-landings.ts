@@ -67,19 +67,19 @@ export const quickLandings = {
     ],
     reviews: [
       {
-        name: "Mirielys G.",
-        text: "¡Me encantó mi experiencia en Glow Skin! La limpieza facial fue increíble, mi piel quedó con una textura súper suave y se nota mucho más radiante. El trato del personal fue súper amable y profesional.",
-        time: "hace un mes",
+        name: "Clienta de Google",
+        text: "Tuve un brote de acne desde el mes de diciembre. En enero empecé mis limpiezas faciales y acá y mi cara hoy dia no es ni la sombra de lo que era. Excelentes son en lo que hacen. Recomendados a ojos cerrados 🫶🏽🫶🏽",
+        time: "may 2026",
       },
       {
-        name: "Celina G.",
-        text: "¡Excelente experiencia! Me realicé una limpieza facial. Sofia, fue muy cuidadosa, explicó cada paso del procedimiento y me recomendó los tratamientos adecuados para mi tipo de piel. Recomendado.",
-        time: "hace un mes",
+        name: "Clienta de Google",
+        text: "Un lugar excelente. Me he realizado limpiezas antiacné desde el mes de diciembre, todos los meses. Y también me realicé 3 sesiones de ácido seborregulador. He visto cambios fascinantes en mi piel. Deje de tener acné que fue la razón principal por la que vine. Las manchas me han mejorado también. Aparte de todo el trato es excelente.",
+        time: "jul 2026",
       },
       {
-        name: "Andrea P.",
-        text: "La experiencia con el facial de Glow skin fue excelente, Sofi te dedica el tiempo para hacer cada paso a paso del procedimiento de la mejor manera, además, lo más importante es que se ven los resultados en tu piel. Muy recomendado.",
-        time: "hace un mes",
+        name: "Clienta de Google",
+        text: "Estoy encantada con la limpieza facial y porcelanizacion, el resultado fue más de lo que esperé, me siento la piel divina, demasiado Glow😍 muy feliz con el resultado, muchas gracias Glow Skin",
+        time: "ago 2026",
       },
     ],
     titleLine: "Limpieza facial en Barranquilla",
