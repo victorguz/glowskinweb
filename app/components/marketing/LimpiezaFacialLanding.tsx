@@ -80,7 +80,7 @@ const AVATAR_COLORS = [
 const REVIEW_CLAMP_CHARS = 240;
 
 const STAGES = [
-  { n: "01", title: "Valoración de tu piel", src: "etapas/01-valoracion-lupa.jpg", alt: "La especialista examina la piel del rostro bajo la lámpara lupa" },
+  { n: "01", title: "Valoración de tu piel", src: "etapas/01-valoracion-cosmetologa.jpg", alt: "La cosmetóloga, sentada, examina el rostro de la paciente con las manos" },
   { n: "02", title: "Higienización y exfoliación", src: "etapas/02-exfoliacion.jpg", alt: "Brocha de abanico con producto espumoso sobre la mejilla" },
   { n: "03", title: "Extracción de impurezas", src: "etapas/03-extraccion.jpg", alt: "Extracción con gasas bajo la lámpara de arco" },
   { n: "04", title: "Alta frecuencia", src: "etapas/04-alta-frecuencia.jpg", alt: "Electrodo de alta frecuencia sobre la mejilla" },
