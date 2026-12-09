@@ -823,9 +823,6 @@ function ContactLeadOverlay({
             aria-hidden
           />
           <div>
-            <p className="mb-2 font-serif text-lg font-bold text-[#4a3221]">
-              Respuesta en horario de atención
-            </p>
             <p className="text-sm leading-relaxed text-[#7d5a44]">
               {via === "llamada"
                 ? "Al enviar tus datos se abre la llamada con nuestro equipo."
