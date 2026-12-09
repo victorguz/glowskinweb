@@ -499,6 +499,8 @@ export function LimpiezaFacialLanding({ fontClassName }: { fontClassName: string
       <style>{`
         .no-scrollbar { scrollbar-width: none; }
         .no-scrollbar::-webkit-scrollbar { display: none; }
+        /* El botón flotante de WhatsApp de la web sube por encima de la barra fija. */
+        @media (max-width: 767px) { .whatsapp-fab { bottom: 88px; } }
       `}</style>
     </div>
   );
