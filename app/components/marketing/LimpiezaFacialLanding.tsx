@@ -378,6 +378,7 @@ export function LimpiezaFacialLanding({ fontClassName }: { fontClassName: string
                 alt={stage.alt}
                 fill
                 sizes="230px"
+                quality={60}
                 className="object-cover"
               />
               <figcaption className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-gradient-to-t from-[rgba(46,31,20,0.85)] to-[rgba(46,31,20,0)] px-3.5 pt-10 pb-3.5 text-white">
@@ -424,6 +425,7 @@ export function LimpiezaFacialLanding({ fontClassName }: { fontClassName: string
                   alt={item.alt}
                   fill
                   sizes="(max-width: 430px) 100vw, 386px"
+                  quality={60}
                   className="object-cover"
                 />
               </div>

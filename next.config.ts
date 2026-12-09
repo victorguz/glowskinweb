@@ -30,6 +30,7 @@ const nextConfig: NextConfig = {
       },
     ],
     formats: ["image/avif", "image/webp"],
+    qualities: [60, 75],
   },
   async headers() {
     if (process.env.NODE_ENV !== "production") {

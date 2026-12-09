@@ -48,8 +48,9 @@ export const metadata: Metadata = {
   creator: SITE_NAME,
   publisher: SITE_NAME,
   icons: {
-    icon: "/files/glow-skin-emblem-gs-initials.png",
-    apple: "/files/glow-skin-emblem-gs-initials.png",
+    // Versiones pequeñas: el PNG original pesa 1,25 MB y se bajaba en cada visita.
+    icon: { url: "/files/glow-skin-emblem-192.png", sizes: "192x192", type: "image/png" },
+    apple: { url: "/files/glow-skin-emblem-180.png", sizes: "180x180", type: "image/png" },
   },
   formatDetection: {
     email: false,
