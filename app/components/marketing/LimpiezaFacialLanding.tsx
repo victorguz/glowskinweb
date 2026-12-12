@@ -311,7 +311,7 @@ function CasesGallery() {
           aria-modal="true"
           aria-label={item.alt}
           onClick={close}
-          className="fixed inset-0 z-[60] flex flex-col bg-[rgba(20,13,8,0.94)]"
+          className="fixed inset-0 z-[110] flex flex-col bg-[#140d08]"
         >
           <div className="flex items-center justify-between gap-3 px-4 pt-[max(12px,env(safe-area-inset-top))] pb-3 text-[#f7f0eb]">
             <p className="m-0 text-[13px] leading-snug">
