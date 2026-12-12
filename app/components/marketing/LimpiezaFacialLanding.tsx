@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
+import { X } from "lucide-react";
 import { BookingCtaButtons } from "@/app/components/marketing/BookingCtaButtons";
 import { landingAsset } from "@/lib/landings/cdn";
 import { LOCAL_SEO } from "@/lib/seo/site";
@@ -149,15 +150,14 @@ function GoogleMark({ size, label }: { size: number; label?: string }) {
   );
 }
 
-/** Los dos botones de siempre: reservar (modal de cita) y reservar por WhatsApp (formulario). */
+/** Solo «Reservar mi limpieza» (modal de cita): la reserva por WhatsApp se quitó el 12 dic 2026. */
 function CtaPair({ className = "" }: { className?: string }) {
   return (
     <BookingCtaButtons
       className={`flex w-full flex-col gap-3 ${className}`}
       reserveHereClassName="w-full rounded-full bg-[#4a3221] px-4 py-7 text-center text-xs font-black uppercase tracking-[0.35em] text-[#f7f0eb] shadow-2xl transition-all active:scale-95"
-      reserveWhatsappClassName="w-full rounded-full border border-[#4a3221]/25 bg-white px-4 py-7 text-center text-xs font-black uppercase tracking-[0.35em] text-[#4a3221] shadow-lg transition-all"
       reserveHereText="Reservar mi limpieza"
-      reserveWhatsappText="Reservar por WhatsApp"
+      showReserveWhatsapp={false}
       whatsappContext={WHATSAPP_CONTEXT}
     />
   );
@@ -250,6 +250,114 @@ function ReviewsCarousel() {
   );
 }
 
+/**
+ * Antes y después: al tocar una foto se abre a pantalla completa. Se cierra con la X,
+ * tocando fuera de la foto, con Escape o con «atrás» del celular (sin salir de la página).
+ */
+function CasesGallery() {
+  const [open, setOpen] = useState<number | null>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (open === null) return;
+    // «Atrás» del celular cierra la foto en vez de sacar a la persona de la landing.
+    window.history.pushState({ glowLightbox: true }, "");
+    const onPop = () => setOpen(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") window.history.back();
+    };
+    window.addEventListener("popstate", onPop);
+    window.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeRef.current?.focus();
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [open]);
+
+  const close = () => window.history.back();
+  const item = open === null ? null : CASES[open];
+
+  return (
+    <>
+      {CASES.map((c, index) => (
+        <figure key={c.src} className="m-0 flex flex-col gap-2.5">
+          <button
+            type="button"
+            onClick={() => setOpen(index)}
+            aria-label={`Ampliar foto: ${c.alt}`}
+            className="relative block h-[600px] w-full cursor-zoom-in overflow-hidden rounded-[18px] p-0"
+          >
+            <Image
+              src={landingAsset(`limpieza-facial/${c.src}`)}
+              alt={c.alt}
+              fill
+              sizes="(max-width: 430px) 100vw, 386px"
+              quality={60}
+              className="object-cover"
+            />
+          </button>
+          <figcaption className="text-[13px] text-[#7d5a44]">
+            <b className="text-[#4a3221]">{c.title}</b> Arriba antes, abajo después.
+          </figcaption>
+        </figure>
+      ))}
+      {item ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={item.alt}
+          onClick={close}
+          className="fixed inset-0 z-[60] flex flex-col bg-[rgba(20,13,8,0.94)]"
+        >
+          <div className="flex items-center justify-between gap-3 px-4 pt-[max(12px,env(safe-area-inset-top))] pb-3 text-[#f7f0eb]">
+            <p className="m-0 text-[13px] leading-snug">
+              <b>{item.title}</b> Arriba antes, abajo después.
+            </p>
+            <button
+              ref={closeRef}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                close();
+              }}
+              aria-label="Cerrar foto"
+              className="grid size-11 shrink-0 place-items-center rounded-full bg-[#f7f0eb] text-[#4a3221] shadow-lg"
+            >
+              <X size={22} strokeWidth={2.5} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="relative min-h-0 flex-1" onClick={(e) => e.stopPropagation()}>
+            <Image
+              src={landingAsset(`limpieza-facial/${item.src}`)}
+              alt={item.alt}
+              fill
+              sizes="100vw"
+              quality={75}
+              className="object-contain"
+            />
+          </div>
+          <div className="px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] text-center">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                close();
+              }}
+              className="rounded-full border border-[#f7f0eb]/40 px-6 py-3 text-xs font-extrabold uppercase tracking-[0.2em] text-[#f7f0eb]"
+            >
+              Volver
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 function Faq() {
   return (
     <div className="flex flex-col gap-3">
@@ -306,7 +414,8 @@ export function LimpiezaFacialLanding({ fontClassName }: { fontClassName: string
               alt="Extracción profesional durante la limpieza facial"
               fill
               priority
-              sizes="(max-width: 430px) 50vw, 200px"
+              sizes="(max-width: 430px) 45vw, 200px"
+              quality={60}
               className="object-cover"
             />
           </div>
@@ -316,7 +425,8 @@ export function LimpiezaFacialLanding({ fontClassName }: { fontClassName: string
               alt="Piel con glow después de la limpieza facial"
               fill
               priority
-              sizes="(max-width: 430px) 50vw, 200px"
+              sizes="(max-width: 430px) 45vw, 200px"
+              quality={60}
               className="object-cover"
             />
           </div>
@@ -417,23 +527,7 @@ export function LimpiezaFacialLanding({ fontClassName }: { fontClassName: string
           <h2 className={H2}>
             Antes y después <span className={H2_ACCENT}>en nuestra cabina</span>
           </h2>
-          {CASES.map((item) => (
-            <figure key={item.src} className="m-0 flex flex-col gap-2.5">
-              <div className="relative h-[600px] w-full overflow-hidden rounded-[18px]">
-                <Image
-                  src={landingAsset(`limpieza-facial/${item.src}`)}
-                  alt={item.alt}
-                  fill
-                  sizes="(max-width: 430px) 100vw, 386px"
-                  quality={60}
-                  className="object-cover"
-                />
-              </div>
-              <figcaption className="text-[13px] text-[#7d5a44]">
-                <b className="text-[#4a3221]">{item.title}</b> Arriba antes, abajo después.
-              </figcaption>
-            </figure>
-          ))}
+          <CasesGallery />
           <CtaPair />
         </div>
       </section>
@@ -446,8 +540,8 @@ export function LimpiezaFacialLanding({ fontClassName }: { fontClassName: string
         </h2>
         <div className="flex flex-col gap-3">
           {[
-            [<b key="t">Reservar mi limpieza:</b>, " eliges día y hora aquí mismo, en un minuto."],
-            [<b key="t">¿Prefieres hablar antes?</b>, " Reserva por WhatsApp y te ayudamos a elegir."],
+            [<b key="t">Toca «Reservar mi limpieza»</b>, " y elige el día que prefieras."],
+            [<b key="t">Escoge tu hora</b>, " y confirma tu cita aquí mismo, en un minuto."],
             [<b key="t">Llegas a tu cita</b>, " y sales con la piel limpia y luminosa."],
           ].map(([title, rest], index) => (
             <div key={index} className="flex items-start gap-3.5">
