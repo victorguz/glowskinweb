@@ -99,9 +99,24 @@ const STEPS = [
 ];
 
 const CASES = [
-  { src: "casos/porcelanizacion.jpg", title: "Limpieza Glow Skin + Porcelanización.", alt: "Antes y después de limpieza Glow Skin con porcelanización" },
-  { src: "casos/seborregulador-x6.jpg", title: "Plan seborregulador de 6 sesiones.", alt: "Antes y después de un plan seborregulador de 6 sesiones" },
-  { src: "casos/seborregulador-microneedling.jpg", title: "Seborregulador ×4 + Microneedling ×4.", alt: "Antes y después de plan seborregulador con microneedling" },
+  {
+    src: "casos/porcelanizacion.jpg",
+    title: "Limpieza Glow Skin + Porcelanización:",
+    desc: "limpieza profunda, piel de porcelana y sin maltrato.",
+    alt: "Antes y después de limpieza Glow Skin con porcelanización",
+  },
+  {
+    src: "casos/seborregulador-x6.jpg",
+    title: "Plan seborregulador de 6 sesiones:",
+    desc: "paciente con acné en el cuello después de 6 sesiones en tratamiento.",
+    alt: "Antes y después del acné en el cuello tras un plan seborregulador de 6 sesiones",
+  },
+  {
+    src: "casos/seborregulador-microneedling.jpg",
+    title: "Tratamiento antimanchas:",
+    desc: "eliminamos las secuelas del acné en 6 sesiones.",
+    alt: "Antes y después de un tratamiento antimanchas para secuelas del acné",
+  },
 ];
 
 const FAQ = [
@@ -301,7 +316,7 @@ function CasesGallery() {
             />
           </button>
           <figcaption className="text-[13px] text-[#7d5a44]">
-            <b className="text-[#4a3221]">{c.title}</b> Arriba antes, abajo después.
+            <b className="text-[#4a3221]">{c.title}</b> {c.desc} Arriba antes, abajo después.
           </figcaption>
         </figure>
       ))}
@@ -315,7 +330,7 @@ function CasesGallery() {
         >
           <div className="flex items-center justify-between gap-3 px-4 pt-[max(12px,env(safe-area-inset-top))] pb-3 text-[#f7f0eb]">
             <p className="m-0 text-[13px] leading-snug">
-              <b>{item.title}</b> Arriba antes, abajo después.
+              <b>{item.title}</b> {item.desc} Arriba antes, abajo después.
             </p>
             <button
               ref={closeRef}
