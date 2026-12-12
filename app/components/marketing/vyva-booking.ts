@@ -43,15 +43,15 @@ const SERVICE_BY_CONTEXT: Record<string, string> = {
 };
 
 /**
- * Aspecto que se le pide a la reserva: blanca con botones y acentos negros, como el modal, y
- * las letras de esta web, para que no parezca otra página. Ver vyvaweb/src/reserva/lib/booking-theme.ts
+ * Aspecto que se le pide a la reserva: blanca con botones y acentos negros, como el modal.
+ * Solo colores: la letra es la propia de Vyva, que la reserva sí descarga (las de esta web no
+ * viajan al iframe y en el celular salían en una genérica delgada). Desde el 12 dic 2026.
+ * Ver vyvaweb/src/reserva/lib/booking-theme.ts
  */
 const BOOKING_THEME: Record<string, string> = {
   fondo: 'ffffff',
   texto: '29292e',
   acento: '000000',
-  fuente: 'Montserrat,sans-serif',
-  titulos: 'Playfair Display,serif',
 };
 
 /**
