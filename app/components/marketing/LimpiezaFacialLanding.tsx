@@ -106,7 +106,7 @@ const CASES = [
 
 const FAQ = [
   { q: "¿Cada cuánto debo hacérmela?", a: "Cada 30 a 45 días para mantenimiento. Con acné activo, puede ser cada 15 a 21 días." },
-  { q: "¿Es normal salir con la piel roja?", a: "Sí, un enrojecimiento leve que desaparece en 2 a 4 horas." },
+  { q: "¿Saldré con la piel hinchada o maltratada?", a: "No, nuestras limpiezas están diseñadas para causar el menor dolor y maltrato posible, luciendo una piel Glow al finalizar la cita." },
   { q: "¿Puedo maquillarme después?", a: "Recomendamos esperar 24 horas." },
   { q: "¿Qué cuidados debo tener?", a: "Evita el sol directo 24 horas, usa protector solar, mantén la piel hidratada y evita alcohol o ácidos fuertes por 48 horas." },
 ];
